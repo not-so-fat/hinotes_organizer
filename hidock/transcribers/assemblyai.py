@@ -29,9 +29,20 @@ def _raise_for_status(response: requests.Response, *, context: str) -> None:
 class AssemblyAITranscriber(Transcriber):
     """Cloud transcription via AssemblyAI (transcript + speaker diarization)."""
 
-    def __init__(self, api_key: str, *, language: str | None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        language: str | None,
+        language_detection_expected_languages: list[str] | None = None,
+        language_detection_fallback_language: str | None = None,
+        language_confidence_threshold: float | None = None,
+    ) -> None:
         self._api_key = api_key
         self._language = language
+        self._language_detection_expected_languages = language_detection_expected_languages
+        self._language_detection_fallback_language = language_detection_fallback_language
+        self._language_confidence_threshold = language_confidence_threshold
         self._headers = {"authorization": api_key}
 
     @classmethod
@@ -41,7 +52,14 @@ class AssemblyAITranscriber(Transcriber):
             raise RuntimeError(
                 "transcription.provider is assemblyai but secrets.assemblyai_api_key is not set.",
             )
-        return cls(api_key=key, language=config.transcription.language)
+        t = config.transcription
+        return cls(
+            api_key=key,
+            language=t.language,
+            language_detection_expected_languages=t.language_detection_expected_languages,
+            language_detection_fallback_language=t.language_detection_fallback_language,
+            language_confidence_threshold=t.language_confidence_threshold,
+        )
 
     @property
     def name(self) -> str:
@@ -53,6 +71,13 @@ class AssemblyAITranscriber(Transcriber):
         transcript_id = self._create_transcript(upload_url)
         log(f"  AssemblyAI: transcribing (id {transcript_id})...")
         data = self._poll(transcript_id)
+        detected = data.get("language_code")
+        confidence = data.get("language_confidence")
+        if detected is not None:
+            if confidence is not None:
+                log(f"  AssemblyAI: detected language={detected} confidence={confidence}")
+            else:
+                log(f"  AssemblyAI: detected language={detected}")
         segments, duration = self._parse_response(data)
         log(f"  AssemblyAI: done — {len(segments)} segment(s)")
         return TranscriptionResult(segments=segments, duration_seconds=duration)
@@ -78,6 +103,15 @@ class AssemblyAITranscriber(Transcriber):
             body["language_code"] = self._language
         else:
             body["language_detection"] = True
+            if self._language_detection_expected_languages:
+                options: dict[str, object] = {
+                    "expected_languages": self._language_detection_expected_languages,
+                }
+                if self._language_detection_fallback_language:
+                    options["fallback_language"] = self._language_detection_fallback_language
+                body["language_detection_options"] = options
+        if self._language_confidence_threshold is not None:
+            body["language_confidence_threshold"] = self._language_confidence_threshold
 
         response = requests.post(
             f"{ASSEMBLYAI_BASE}/transcript",

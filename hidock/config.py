@@ -34,6 +34,9 @@ class TranscriptionConfig:
     device: str
     compute_type: str
     language: str | None
+    language_detection_expected_languages: list[str] | None
+    language_detection_fallback_language: str | None
+    language_confidence_threshold: float | None
     diarize: bool
     custom_class: str | None
     remote_url: str | None
@@ -89,6 +92,23 @@ def _resolve_path(value: str | Path, base: Path = REPO_ROOT) -> Path:
     return path
 
 
+def _language_detection_expected_languages(transcription: dict) -> list[str] | None:
+    options = transcription.get("language_detection_options") or {}
+    raw = options.get("expected_languages") or transcription.get("language_detection_expected_languages")
+    if not raw:
+        return None
+    return [str(code).strip() for code in raw if str(code).strip()]
+
+
+def _language_detection_fallback_language(transcription: dict) -> str | None:
+    options = transcription.get("language_detection_options") or {}
+    raw = options.get("fallback_language") or transcription.get("language_detection_fallback_language")
+    if raw is None:
+        return None
+    value = str(raw).strip()
+    return value or None
+
+
 def load_config(path: Path | None = None) -> Config:
     config_path = path or REPO_ROOT / "config.yaml"
     if not config_path.exists():
@@ -142,6 +162,9 @@ def load_config(path: Path | None = None) -> Config:
             device=transcription.get("device", "auto"),
             compute_type=transcription.get("compute_type", "default"),
             language=transcription.get("language"),
+            language_detection_expected_languages=_language_detection_expected_languages(transcription),
+            language_detection_fallback_language=_language_detection_fallback_language(transcription),
+            language_confidence_threshold=transcription.get("language_confidence_threshold"),
             diarize=bool(transcription.get("diarize", True)),
             custom_class=transcription.get("custom_class"),
             remote_url=transcription.get("remote_url"),

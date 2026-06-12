@@ -14,6 +14,20 @@
 output:
   dir: ./output/transcripts
 
+transcription:
+  # Constrained language detection for mixed en/ja meetings (recommended).
+  # Bare auto-detect can mis-detect English as Japanese (translated output).
+  # Only set `language: en` (or ja) if ALL recordings are one language.
+  language_detection_options:
+    expected_languages: ["en", "ja"]
+    fallback_language: en
+  language_confidence_threshold: 0.7
+
+markdown:
+  # Set false to skip the *.segments.json sidecar + `segments_file:` frontmatter
+  # (default is true). Lexicon does not use the sidecar.
+  save_segments_json: false
+
 secrets:
   assemblyai_api_key: ""
 
