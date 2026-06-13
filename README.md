@@ -119,7 +119,7 @@ After a successful transcript, the recording is **removed from the HiDock** by d
 | `transcription.provider` | `assemblyai` | Omit to use AssemblyAI |
 | `secrets.assemblyai_api_key` | *(required)* | [Get a key](https://www.assemblyai.com/dashboard) |
 | `sync.delete_after_transcribe` | `true` | Clears device after success |
-| `markdown.save_segments_json` | `true` | Timestamp sidecar JSON |
+| `markdown.save_segments_json` | `false` | Per-utterance `.segments.json` sidecar (set `true` only if you need timestamps) |
 
 Everything else has sensible defaults. See `config.example.yaml` for local, remote, and HiNotes options.
 
@@ -203,6 +203,49 @@ python scripts/pipeline.py device-rm 2026Jan15-103000-Rec12.hda
 | Diarization / HF 403 | Local mode only — set `hf_token`, accept [community-1 model](https://huggingface.co/pyannote/speaker-diarization-community-1) |
 | Duplicate work on re-run | Expected — state file skips completed files |
 | Generic titles (`Recording Rec12`) | Rename in Obsidian; device filenames lack meeting names |
+
+## Lexicon integration
+
+Use with the **Lexicon** knowledge vault (separate repo) for summarize → distill → memory.
+
+### Connect
+
+1. Install Lexicon in your Obsidian vault (or clone the Lexicon template repo into it).
+2. In **this** repo's `config.yaml`:
+
+```yaml
+output:
+  dir: /absolute/path/to/your/vault/Transcripts/HiDock
+
+markdown:
+  save_segments_json: false
+```
+
+3. In **Lexicon** `.env`:
+
+```bash
+HIDOCK_ORGANIZER_ROOT=/absolute/path/to/hinotes_organizer
+```
+
+4. From Lexicon root:
+
+```bash
+python scripts/verify_setup.py    # HiDock section should be OK
+python scripts/hidock_collection.py run --limit 1
+python scripts/hidock_pending.py list
+```
+
+Full steps: Lexicon **`docs/SETUP.md`** § HiDock.
+
+### Division of labor
+
+| hinotes_organizer | Lexicon |
+|-------------------|---------|
+| USB sync, transcribe, write `.md` | Summarize, distill, triage |
+| No `project` / participants in output | Assign project at summarize time |
+| `config.yaml` + AssemblyAI key | `.env` + Cursor skills |
+
+From Cursor: *"Process my HiDock meetings"*.
 
 ## HiNotes cloud sync (optional)
 

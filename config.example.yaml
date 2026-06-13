@@ -10,9 +10,12 @@
 # Defaults you get without editing anything else:
 #   - transcription.provider: assemblyai (fast cloud + speaker labels)
 #   - sync.delete_after_transcribe: true (removes file from device after success)
+#   - markdown.save_segments_json: false (Lexicon vault: .md only; set true for timestamp sidecars)
 
 output:
   dir: ./output/transcripts
+  # Lexicon vault example:
+  # dir: /path/to/lexicon-personal/Transcripts/HiDock
 
 transcription:
   # Constrained language detection for mixed en/ja meetings (recommended).
@@ -24,8 +27,7 @@ transcription:
   language_confidence_threshold: 0.7
 
 markdown:
-  # Set false to skip the *.segments.json sidecar + `segments_file:` frontmatter
-  # (default is true). Lexicon does not use the sidecar.
+  # Lexicon vault: keep false (.md only). Set true for per-utterance *.segments.json sidecars.
   save_segments_json: false
 
 secrets:
