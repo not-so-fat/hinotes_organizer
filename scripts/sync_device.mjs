@@ -67,8 +67,8 @@ async function withDevice(fn) {
 
 async function cmdList(includeWip) {
   const result = await withDevice(async (device) => {
-    const files = await device.listFiles();
-    const filtered = (files ?? []).filter((f) => shouldIncludeFile(f.name, includeWip));
+    const files = await listFilesRobust(device, { label: "Listing files on device" });
+    const filtered = files.filter((f) => shouldIncludeFile(f.name, includeWip));
     return {
       device_model: device.deviceModel,
       count: filtered.length,
@@ -144,14 +144,41 @@ async function downloadWithProgress(device, file, audioPath) {
   fs.writeFileSync(audioPath, data);
 }
 
+async function listFilesRobust(device, { label = "Listing files on device" } = {}) {
+  // listFiles used to resolve null on USB timeout; callers treated that as an empty device.
+  // Prefer retry + hard failure over "0 new file(s)".
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    process.stderr.write(
+      attempt === 1 ? `${label}...\n` : `${label} (retry ${attempt}/2)...\n`,
+    );
+    try {
+      const files = await device.listFiles();
+      if (files != null) {
+        process.stderr.write(`Device reports ${files.length} recording(s)\n`);
+        return files;
+      }
+      lastErr = new Error("listFiles returned null");
+      process.stderr.write("USB listFiles returned null (timeout/incomplete).\n");
+    } catch (err) {
+      lastErr = err;
+      process.stderr.write(`USB listFiles error: ${err.message ?? String(err)}\n`);
+    }
+  }
+  throw new Error(
+    `USB listFiles failed twice. Unplug/replug HiDock, close HiNotes/Chrome, retry. Last error: ${
+      lastErr?.message ?? String(lastErr)
+    }`,
+  );
+}
+
 async function cmdSyncNew(cacheDir, stateFile, includeWip, limit) {
   const state = loadState(stateFile);
   const downloaded = [];
 
   await withDevice(async (device) => {
-    process.stderr.write("Listing files on device...\n");
-    const files = await device.listFiles();
-    let pending = (files ?? []).filter((f) => {
+    const files = await listFilesRobust(device);
+    let pending = files.filter((f) => {
       if (!shouldIncludeFile(f.name, includeWip)) return false;
       const rec = state.files?.[f.signature];
       if (rec?.audio_path && fs.existsSync(rec.audio_path)) return false;

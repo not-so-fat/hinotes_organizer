@@ -45,7 +45,12 @@ export class HiDockDevice {
       const timeout = setTimeout(() => {
         this.transport.removeFrameHandler(handler);
         this.fileListAccumulator = null;
-        resolve(null);
+        // Prefer reject over null so callers cannot silently treat a timeout as "empty device".
+        reject(
+          new Error(
+            `listFiles: timeout after ${timeoutSec}s (expected ${expectedCount} file(s))`,
+          ),
+        );
       }, timeoutSec * 1000);
 
       this.fileListAccumulator = {
