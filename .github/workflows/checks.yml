@@ -1,0 +1,57 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  offline-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Offline test suites (mocked AssemblyAI/USB)
+        run: uv run --no-project --with ./audio_processor --with pytest pytest -q audio_processor/tests tests
+
+      - name: Clean package CLI smoke
+        run: |
+          uv tool install ./audio_processor
+          export PATH="$HOME/.local/bin:$PATH"
+          audio-transcribe --help
+          # Offline credential check fails without a key.
+          if audio-transcribe --check-key; then
+            echo "expected --check-key to fail without a key" >&2
+            exit 1
+          fi
+          # Renamed copies of one WAV share the same stable ID.
+          python - <<'EOF'
+          import wave
+          frames = b"\x00\x00" * 800  # 0.1 s of silence, 8 kHz mono
+          for name in ("a.wav", "b.wav"):
+              with wave.open(f"/tmp/{name}", "wb") as fh:
+                  fh.setnchannels(1)
+                  fh.setsampwidth(2)
+                  fh.setframerate(8000)
+                  fh.writeframes(frames)
+          EOF
+          id_a="$(audio-transcribe --id-only /tmp/a.wav)"
+          id_b="$(audio-transcribe --id-only /tmp/b.wav)"
+          test -n "$id_a" && test "$id_a" = "$id_b"
+          # Missing media: nonzero with empty stdout.
+          out="$(audio-transcribe /tmp/does-not-exist.mp3 2>/tmp/smoke.err || true)"
+          test -z "$out" && grep -q "not found" /tmp/smoke.err
