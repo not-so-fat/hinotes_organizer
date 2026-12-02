@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "audio-transcribe"
+version = "0.1.0"
+description = "Transcribe audio/video with AssemblyAI speaker labels (standalone CLI)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "requests>=2.31.0",
+  "pyyaml>=6.0",
+]
+
+[project.scripts]
+audio-transcribe = "audio_processor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
