@@ -208,6 +208,19 @@ def test_check_key_reports_source(monkeypatch, capsys, tmp_path):
     assert code == 0 and ENV_API_KEY in out
 
 
+def test_check_key_env_wins_over_malformed_config(monkeypatch, capsys, tmp_path):
+    """--check-key reports the env credential despite a malformed config."""
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("secrets: [unclosed\n")
+    monkeypatch.setenv(ENV_API_KEY, "key-1")
+    code, out, err = _run_cli(
+        monkeypatch, capsys, "--check-key", "--config", str(bad)
+    )
+    assert code == 0
+    assert ENV_API_KEY in out
+    assert err == ""
+
+
 def test_check_key_rejects_file(monkeypatch, capsys, tmp_path):
     audio = write_media(tmp_path / "a.mp3")
     with pytest.raises(SystemExit) as excinfo:

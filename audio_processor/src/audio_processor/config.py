@@ -80,11 +80,20 @@ def load_raw_config(explicit: str | Path | None) -> tuple[dict[str, Any], Path]:
 
 
 def load_api_key(explicit: str | Path | None = None) -> ApiKeyResolution:
-    """Resolve the AssemblyAI API key without any network access."""
+    """Resolve the AssemblyAI API key without any network access.
+
+    ``ASSEMBLYAI_API_KEY`` wins over YAML: when it is set, return it
+    without reading or parsing any config file, so a malformed config
+    cannot break the environment credential (notably ``--check-key``).
+    """
     env_key = (os.environ.get(ENV_API_KEY) or "").strip()
-    raw, path = load_raw_config(explicit)
+    path = resolve_config_path(explicit)
     if env_key:
         return ApiKeyResolution(key=env_key, source="environment", config_path=path)
+    if not path.exists():
+        raw: dict[str, Any] = {}
+    else:
+        raw = _read_yaml(path)
     secrets = raw.get("secrets") or {}
     file_key = str(secrets.get("assemblyai_api_key") or "").strip()
     if file_key:

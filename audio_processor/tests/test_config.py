@@ -82,6 +82,22 @@ def test_malformed_config_is_actionable(tmp_path):
         load_api_key(str(cfg))
 
 
+def test_env_key_ignores_malformed_config(monkeypatch, tmp_path):
+    """A valid env key wins without parsing YAML (offline --check-key)."""
+    cfg = _write(tmp_path / "bad.yaml", "secrets: [unclosed\n")
+    monkeypatch.setenv(ENV_API_KEY, "env-key")
+    resolution = load_api_key(str(cfg))
+    assert (resolution.key, resolution.source) == ("env-key", "environment")
+    assert resolution.config_path == cfg
+
+
+def test_env_key_ignores_non_mapping_config(monkeypatch, tmp_path):
+    cfg = _write(tmp_path / "bad.yaml", "- just\n- a\n- list\n")
+    monkeypatch.setenv(ENV_API_KEY, "env-key")
+    resolution = load_api_key(str(cfg))
+    assert (resolution.key, resolution.source) == ("env-key", "environment")
+
+
 def test_settings_parse_detection_options(tmp_path):
     cfg = _write(
         tmp_path / "c.yaml",
