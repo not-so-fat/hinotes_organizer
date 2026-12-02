@@ -14,7 +14,7 @@ from audio_processor.assemblyai import (
     parse_transcript_response,
 )
 
-from conftest import COMPLETED_TRANSCRIPT, FakeTransport, write_media
+from helpers import COMPLETED_TRANSCRIPT, FakeTransport, write_media
 
 
 @pytest.fixture(autouse=True)

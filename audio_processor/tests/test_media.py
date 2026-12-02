@@ -19,7 +19,7 @@ from audio_processor.media import (
     probe_media,
 )
 
-from conftest import ffprobe_result, ok_result, write_media
+from helpers import ffprobe_result, ok_result, write_media
 
 
 def _run_script(monkeypatch, script):

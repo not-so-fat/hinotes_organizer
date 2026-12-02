@@ -18,7 +18,7 @@ from audio_processor import assemblyai as backend
 from audio_processor import cli, media
 from audio_processor.config import ENV_API_KEY
 
-from conftest import (
+from helpers import (
     COMPLETED_TRANSCRIPT,
     PLAIN_TEXT_TRANSCRIPT,
     FakeTransport,

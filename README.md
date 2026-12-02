@@ -60,6 +60,20 @@ cp config.example.yaml config.yaml
 python scripts/pipeline.py run --limit 1
 ```
 
+### Upgrading an existing checkout
+
+`setup.sh` / `requirements.txt` now also install the shared AssemblyAI
+backend (`audio_processor/`). Existing checkouts only need:
+
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Your `config.yaml` is unchanged and `scripts/pipeline.py` commands work as
+before — the pipeline just shares its AssemblyAI backend with the
+standalone CLI (also installed as `audio-transcribe` in the venv).
+
 **Local transcription** (Whisper + pyannote on your GPU) needs extra packages — see [Local transcription](#local-transcription-whisper--pyannote) below.
 
 ## What you get
@@ -126,6 +140,35 @@ Everything else has sensible defaults. See `config.example.yaml` for local, remo
 ### Multi-laptop
 
 Use the same Obsidian vault on both machines (iCloud, Syncthing, etc.). Default AssemblyAI + `delete_after_transcribe` is the intended workflow. Check employer policy before sending confidential meetings to a cloud API.
+
+## Standalone audio transcription (no HiDock)
+
+The AssemblyAI backend also ships as an installable `audio-transcribe` CLI
+for ordinary audio/video files on Linux and macOS — no USB or Node needed.
+Video inputs get their first audio stream extracted via ffmpeg.
+
+```bash
+# prerequisite: ffmpeg with ffprobe
+sudo apt install ffmpeg        # Ubuntu/Debian
+brew install ffmpeg            # macOS
+
+uv tool install 'git+https://github.com/not-so-fat/hinotes_organizer.git@main#subdirectory=audio_processor'
+
+export ASSEMBLYAI_API_KEY="your-key-here"
+audio-transcribe meeting.mp3                    # JSON to stdout
+audio-transcribe talk.mp4 --format markdown     # markdown to stdout
+audio-transcribe clip.mp4 --id-only             # content hash only, no API call
+audio-transcribe --check-key                    # offline credential check
+```
+
+Key precedence: `ASSEMBLYAI_API_KEY` first, then YAML
+`secrets.assemblyai_api_key` (`--config` overrides
+`AUDIO_TRANSCRIBE_CONFIG`, otherwise
+`~/.config/audio-transcribe/config.yaml`). Your organizer `config.yaml`
+uses the same keys and works via
+`audio-transcribe --config config.yaml FILE`. Omitted `--language` uses
+auto-detection; `--speakers` must be positive. Full contract (JSON fields,
+`stable_id` hashing, markdown shape): [audio_processor/README.md](audio_processor/README.md).
 
 ## Local transcription (Whisper + pyannote)
 
