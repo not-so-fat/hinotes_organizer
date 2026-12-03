@@ -2,18 +2,89 @@ name: checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+# Per-workflow/ref cancellation: a newer push to the same PR (refs/pull/N/merge)
+# or to main (refs/heads/main) supersedes the in-flight run for that ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  offline-checks:
+  # Cheap gate: skips drafts and detects docs-only PRs so the expensive job can
+  # report "skipped" (a passing state) under its stable check name.
+  changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+              --jq '.[] | if .status == "renamed" then "<renamed>" else .filename end'); then
+            echo "Could not list PR files; running offline-checks."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          listed="$(printf '%s\n' "$files" | grep -c . || true)"
+          # The files API caps at 3000 entries; fail open (run checks) when the
+          # listing does not cover every changed file reported by the PR.
+          if [ -z "$CHANGED_FILES" ] || [ "$listed" -ne "$CHANGED_FILES" ]; then
+            echo "Listed $listed of ${CHANGED_FILES:-unknown} changed files; running offline-checks."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Docs-only = everything under docs/ or a top-level *.md file.
+          # audio_processor/README.md is package metadata, so it counts as code.
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(docs/.*|[^/]+\.md)$' >/dev/null; then
+            echo "Docs-only change; skipping offline-checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  offline-checks:
+    needs: changes
+    if: >-
+      !cancelled()
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.uv-cache
+          key: uv-${{ runner.os }}-py3.12-${{ hashFiles('audio_processor/pyproject.toml', 'requirements.txt') }}
+          restore-keys: |
+            uv-${{ runner.os }}-py3.12-
 
       - name: Install ffmpeg
         run: |
@@ -55,3 +126,7 @@ jobs:
           # Missing media: nonzero with empty stdout.
           out="$(audio-transcribe /tmp/does-not-exist.mp3 2>/tmp/smoke.err || true)"
           test -z "$out" && grep -q "not found" /tmp/smoke.err
+
+      - name: Prune uv cache
+        if: always()
+        run: uv cache prune --ci || true
