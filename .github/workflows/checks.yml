@@ -39,8 +39,12 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')"
-          printf '%s\n' "$files"
+          if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+              --jq '.[] | if .status == "renamed" then "<renamed>" else .filename end'); then
+            echo "Could not list PR files; running offline-checks."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           listed="$(printf '%s\n' "$files" | grep -c . || true)"
           # The files API caps at 3000 entries; fail open (run checks) when the
           # listing does not cover every changed file reported by the PR.
@@ -60,7 +64,10 @@ jobs:
 
   offline-checks:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      !cancelled()
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+      && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
