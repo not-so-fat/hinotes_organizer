@@ -20,7 +20,7 @@ jobs:
   # report "skipped" (a passing state) under its stable check name.
   changes:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 5
     permissions:
       contents: read
@@ -68,7 +68,7 @@ jobs:
       !cancelled()
       && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
       && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 20
     env:
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
